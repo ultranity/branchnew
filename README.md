@@ -49,6 +49,7 @@ branchnew 试一下别的方案    # 名字可带空格/中文,不用加引号
 | 终端环境 | 行为 |
 |---|---|
 | **tmux**(在任意终端里) | `tmux split-window -h`,真·向右分屏 |
+| **zellij**(在任意终端里) | `zellij run -d right`,真·向右分屏(窗格以分支名命名) |
 | **iTerm2** | 原生 `split vertically`,向右分屏 |
 | **Apple Terminal**(系统自带) | 不支持分屏 → **新开一个窗口**(想真分屏请用 tmux 或 iTerm2) |
 | 其它终端(Ghostty/Kitty/Warp/VS Code…) | 无法脚本控制 → 新开一个 Apple Terminal 窗口,并给出提示 |
@@ -112,7 +113,7 @@ grep -q '.local/bin' ~/.zshrc || echo 'export PATH="$HOME/.local/bin:$PATH"' >> 
 
 ## 工作原理
 
-`branchnew` 检测 `$TMUX` / `$TERM_PROGRAM` 选择后端,在新窗格/窗口里实际运行:
+`branchnew` 检测 `$TMUX` / `$ZELLIJ` / `$TERM_PROGRAM` 选择后端,在新窗格/窗口里实际运行:
 
 ```bash
 cd <你当前的目录> && claude --continue --fork-session --name <名字>
@@ -185,6 +186,7 @@ Chosen automatically by priority, **no flags needed**; the action is always "spl
 | Terminal | Behavior |
 |---|---|
 | **tmux** (inside any terminal) | `tmux split-window -h` — a real split to the right |
+| **zellij** (inside any terminal) | `zellij run -d right` — a real split to the right (pane named after the branch) |
 | **iTerm2** | native `split vertically` to the right |
 | **Apple Terminal** (built-in) | no split panes → **opens a new window** (use tmux or iTerm2 for a real split) |
 | Others (Ghostty/Kitty/Warp/VS Code…) | can't be scripted → opens a new Apple Terminal window, with a notice |
@@ -247,7 +249,7 @@ grep -q '.local/bin' ~/.zshrc || echo 'export PATH="$HOME/.local/bin:$PATH"' >> 
 
 ## How it works
 
-`branchnew` detects `$TMUX` / `$TERM_PROGRAM` to pick a backend, and in the new pane/window runs:
+`branchnew` detects `$TMUX` / `$ZELLIJ` / `$TERM_PROGRAM` to pick a backend, and in the new pane/window runs:
 
 ```bash
 cd <your current dir> && claude --continue --fork-session --name <name>
