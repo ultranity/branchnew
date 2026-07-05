@@ -2,7 +2,7 @@
 
 按一个快捷键(默认 **⌘F**),就把**当前 iTerm 窗格里正在跑的那条 Claude Code 会话**,在右边劈一个窗格 fork 出来。
 
-和 `branchnew` 命令的关键区别:它 fork 的是**这个窗格里这一条确切的会话**(精确到 session id,`claude --resume <id>`),而不是「`$PWD` 里最近的那个」——所以 **fork-of-a-fork(对分支再分支)也能对**。
+和 `branchnew` 命令的关键区别:**不用打命令**——在任何 iTerm 窗格按一个键,就 fork **该窗格里那一条确切的会话**(映射取自 transcript 文件名,精确到 session id,所以 **fork-of-a-fork 也准**)。`branchnew` 命令在 Claude 会话里跑时同样精确到当前会话 id(`--resume <id>`),但在普通终端里只能退回「`$PWD` 里最近的那个」(`--continue`)。
 
 > 整套东西和 `branchnew` 命令共用一个脚本和 `~/.local/state/branchnew/` 状态目录:记录映射的活儿已经**并进 `branchnew --record`**(不再有单独的 `branchnew-record`)。
 
@@ -13,7 +13,7 @@
 | | `branchnew`(命令) | 热键 fork(本文档) |
 |---|---|---|
 | 触发方式 | 终端里敲 `branchnew` | 按 **⌘F** |
-| fork 哪条会话 | `$PWD` 里**最近**的会话(`--continue`) | 当前窗格里**那一条确切**的会话(`--resume <id>`) |
+| fork 哪条会话 | 会话内:**当前这一条**(`--resume <id>`);普通终端:`$PWD` 里**最近**的(`--continue`) | 当前窗格里**那一条确切**的会话(transcript 映射,`--resume <id>`) |
 | 新会话命名 | `--name newBranch<N>`(自增编号) | `-n fork`(固定叫 `fork`) |
 | 依赖 | 无(纯 shell + AppleScript) | iTerm2 Python API + 后台守护脚本 + 会话映射表 |
 | 适用 | 任意终端(tmux/iTerm2/Terminal) | 仅 iTerm2 |

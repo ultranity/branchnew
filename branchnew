@@ -20,8 +20,10 @@
 # box, /resume picker, and terminal title. The auto counter is stored in
 # ${XDG_STATE_HOME:-~/.local/state}/branchnew/counter.
 #
-# Run it from the directory your Claude session is in: it forks the most recent
-# session in $PWD.
+# Run it from the directory your Claude session lives in. Invoked from inside a
+# Claude session (e.g. the /branchnew slash command) it forks THAT exact session
+# by id; from a plain terminal it forks the most recent session in $PWD
+# (`claude --continue`).
 
 emulate -L zsh
 
@@ -32,6 +34,11 @@ emulate -L zsh
 # interactive use — see HOTKEY-FORK.md. Writes two lines (session id, cwd) to
 # ${XDG_STATE_HOME:-~/.local/state}/branchnew/iterm/<iterm-guid>.
 if [[ "${1:-}" == "--record" ]]; then
+  # Inside zellij every pane inherits the server's one ITERM_SESSION_ID, so many
+  # sessions would fight over a single <guid> mapping file — and the iTerm
+  # daemon can't split inside zellij anyway. Don't record.
+  [[ -n "${ZELLIJ:-}" ]] && exit 0
+
   state="${XDG_STATE_HOME:-$HOME/.local/state}/branchnew"
   dir="$state/iterm"
   mkdir -p "$dir" 2>/dev/null
@@ -89,6 +96,14 @@ case "${1:-}" in
     ;;
 esac
 
+# Any other dash-leading arg is a typo'd option, not a session name — refuse it
+# here rather than let each backend fail in its own way (zellij's clap would
+# reject `-n --foo` with an error that looks like a broken backend).
+if [[ "${1:-}" == -* ]]; then
+  print -u2 -r -- "branchnew: unknown option: $1 (session names can't start with '-')"
+  exit 2
+fi
+
 if (( $# > 0 )); then
   # Custom name: everything you typed (so multi-word names work without quotes).
   name="$*"
@@ -106,9 +121,32 @@ fi
 
 print -u2 -r -- "branchnew: new branch session → ${name}"
 
-# Command the new pane will run. ${(q)...} keeps paths / names with spaces safe;
-# the new shell sees one --name argument even if the name contains spaces.
-cmd="cd ${(q)PWD} && claude --continue --fork-session --name ${(q)name}"
+# Which session to fork. Inside a Claude session, fork THIS exact one by id —
+# `claude --continue` picks the most recently active session in $PWD, which may
+# NOT be the one you're in once a dir holds several (branchnew itself creates
+# them). But the inherited env id can lie: long-lived processes born from a
+# Claude Bash call (tmux/zellij servers, nohup'd shells) carry a
+# CLAUDE_CODE_SESSION_ID that outlives its session. A session you're actually
+# inside is, by construction, writing its transcript right now — so trust the id
+# only if its transcript sits in THIS project's dir and was modified in the last
+# few minutes; otherwise fall back to --continue. The transcript dir mirrors
+# Claude's own path munging: every non-alphanumeric character becomes '-'.
+resume="--continue"
+if [[ -n "${CLAUDE_CODE_SESSION_ID:-}" ]]; then
+  proj="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/${PWD//[^A-Za-z0-9]/-}"
+  live=( "$proj/${CLAUDE_CODE_SESSION_ID}".jsonl(N.mm-10) )
+  if (( $#live )); then
+    resume="--resume $CLAUDE_CODE_SESSION_ID"
+  else
+    print -u2 -r -- "branchnew: ignoring stale CLAUDE_CODE_SESSION_ID → forking the most recent session in \$PWD"
+  fi
+fi
+
+# The one command every backend runs (dry-run prints it verbatim). ${(qq)...}
+# single-quotes the interpolations: safe for spaces AND inert in the new pane's
+# interactive zsh — tmux/iTerm/Terminal "type" this line into a live prompt,
+# where an unquoted ! would trigger history expansion.
+cmd="cd ${(qq)PWD} && claude ${resume} --fork-session --name ${(qq)name}"
 
 # Debug aid: BRANCHNEW_DRYRUN=1 prints what would run and opens nothing.
 if [[ -n "${BRANCHNEW_DRYRUN:-}" ]]; then
@@ -119,18 +157,21 @@ fi
 
 # ── Backends — always a split to the right, or the closest each one can do. ────
 launch_tmux() {
-  tmux split-window -h -c "$PWD" || return 1
-  tmux send-keys "claude --continue --fork-session --name ${(q)name}" Enter
+  tmux split-window -h || return 1
+  tmux send-keys "$cmd" Enter
 }
 
 launch_zellij() {
-  # zellij runs the command directly in the new pane (no intermediate shell), so
-  # we pass the cwd via --cwd and name the pane after the branch; everything
-  # after -- is the command. A name with spaces stays one argv — no extra quoting.
-  # -c/--close-on-exit: when claude exits (Ctrl-D), close the pane — otherwise
-  # zellij leaves its "press Enter to re-run / Ctrl-c to kill" prompt behind.
-  zellij run -d right -c -n "$name" --cwd "$PWD" -- \
-    claude --continue --fork-session --name "$name"
+  # zellij exec's the argv straight from the server's environment — no rc files,
+  # so `claude` may not even be on PATH there; run $cmd through an interactive
+  # zsh like every other backend. `zellij run` returns as soon as the action is
+  # dispatched (its stdout is just the new pane's id — swallow it), so launch
+  # failures never reach this shell: -c closes the pane on clean exit, and the
+  # || hold keeps startup errors readable instead of closing the pane with them.
+  # --near-current-pane: split next to the invoking pane, not the focused one.
+  zellij run -d right --near-current-pane -c -n "$name" -- \
+    zsh -ic "$cmd || { print -u2; read -sk1 '?branchnew: claude failed to start - press any key to close.' }" \
+    >/dev/null
 }
 
 launch_iterm() {
@@ -166,15 +207,16 @@ fail() {
   exit 1
 }
 
-# tmux first: if we're inside tmux it can split natively, whatever the terminal.
-if [[ -n "${TMUX:-}" ]]; then
-  launch_tmux || fail "tmux refused to split the window."
+# zellij before tmux: when muxes nest it's typically zellij-inside-tmux, and a
+# zellij pane inherits the outer server's $TMUX — $ZELLIJ is the sharper signal.
+if [[ -n "${ZELLIJ:-}" ]]; then
+  launch_zellij || fail "zellij refused to open a new pane."
   exit 0
 fi
 
-# zellij: like tmux, a multiplexer that splits inside any terminal.
-if [[ -n "${ZELLIJ:-}" ]]; then
-  launch_zellij || fail "zellij refused to open a new pane."
+# tmux: if we're inside tmux it can split natively, whatever the terminal.
+if [[ -n "${TMUX:-}" ]]; then
+  launch_tmux || fail "tmux refused to split the window."
   exit 0
 fi
 

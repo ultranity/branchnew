@@ -38,7 +38,7 @@ branchnew 试一下别的方案    # 名字可带空格/中文,不用加引号
 
 ## 它做什么
 
-- **同上下文 + 分叉**:新窗格里跑 `claude --continue --fork-session`,接上 `$PWD` 里最近的那个会话,并 **fork** 成独立的一支——两边各走各的,互不影响。
+- **同上下文 + 分叉**:在 Claude 会话里触发时,新窗格跑 `claude --resume <当前会话id> --fork-session`,fork 的就是**你所在的这一条**;在普通终端里跑则退回 `claude --continue`,接上 `$PWD` 里最近的会话。fork 出来是独立的一支——两边各走各的,互不影响。
 - **自动命名**:不传名字时,新会话自动叫 `newBranch1`、`newBranch2`……(全局自增编号);传了名字就用你的名字。名字通过 `claude --name` 设置,显示在新会话的**输入框、`/resume` 选择器、终端标题**里,方便区分一堆分支。
 - **不改动任何文件或配置**:它只是开一个新的终端视图去跑 `claude`,纯粹的「开窗器」。
 
@@ -113,9 +113,12 @@ grep -q '.local/bin' ~/.zshrc || echo 'export PATH="$HOME/.local/bin:$PATH"' >> 
 
 ## 工作原理
 
-`branchnew` 检测 `$TMUX` / `$ZELLIJ` / `$TERM_PROGRAM` 选择后端,在新窗格/窗口里实际运行:
+`branchnew` 检测 `$ZELLIJ` / `$TMUX` / `$TERM_PROGRAM` 选择后端,在新窗格/窗口里实际运行:
 
 ```bash
+# 在 Claude 会话里触发(有可信的当前会话 id)时:
+cd <你当前的目录> && claude --resume <当前会话id> --fork-session --name <名字>
+# 在普通终端里跑时:
 cd <你当前的目录> && claude --continue --fork-session --name <名字>
 ```
 
@@ -175,7 +178,7 @@ branchnew try other ideas # names may contain spaces — no quotes needed
 
 ## What it does
 
-- **Same context + branch off**: the new pane runs `claude --continue --fork-session`, resuming the most recent session in `$PWD` and **forking** it into an independent line — the two go their own ways, no interference.
+- **Same context + branch off**: triggered from inside a Claude session, the new pane runs `claude --resume <current session id> --fork-session`, forking **the exact session you're in**; from a plain terminal it falls back to `claude --continue`, resuming the most recent session in `$PWD`. The fork is an independent line — the two go their own ways, no interference.
 - **Auto-naming**: with no name, the new session is `newBranch1`, `newBranch2`, … (a global incrementing counter); pass a name and it uses yours. The name is set via `claude --name` and shows in the new session's **prompt box, `/resume` picker, and terminal title**.
 - **Changes no files or config**: it only opens a new terminal view running `claude` — purely a "window opener."
 
@@ -249,9 +252,12 @@ grep -q '.local/bin' ~/.zshrc || echo 'export PATH="$HOME/.local/bin:$PATH"' >> 
 
 ## How it works
 
-`branchnew` detects `$TMUX` / `$ZELLIJ` / `$TERM_PROGRAM` to pick a backend, and in the new pane/window runs:
+`branchnew` detects `$ZELLIJ` / `$TMUX` / `$TERM_PROGRAM` to pick a backend, and in the new pane/window runs:
 
 ```bash
+# triggered from inside a Claude session (a trusted current session id exists):
+cd <your current dir> && claude --resume <current session id> --fork-session --name <name>
+# run from a plain terminal:
 cd <your current dir> && claude --continue --fork-session --name <name>
 ```
 
